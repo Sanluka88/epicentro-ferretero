@@ -1,0 +1,3 @@
+
+
+npm warn deprecated lucide-vue-next@1.0.0: Package deprecated. Please use @lucide/vue instead.

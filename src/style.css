@@ -1,0 +1,96 @@
+@import "tailwindcss";
+
+/* Habilitar variante dark basada en clase .dark en <html> */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* ==========================================================================
+   VARIABLES SEMÁNTICAS (Múltiple Tema: Claro y Oscuro Industrial)
+   ========================================================================== */
+:root {
+  /* Modo Claro (Mostrador iluminado) */
+  --bg-canvas: #f8fafc;
+  --bg-surface: #ffffff;
+  --bg-elevated: #f1f5f9;
+  --border-subtle: #e2e8f0;
+  --border-accent: rgba(217, 119, 6, 0.35);
+
+  --text-main: #0f172a;
+  --text-muted: #475569;
+
+  --brand-primary: #d97706;
+  --brand-hover: #b45309;
+  --brand-contrast: #ffffff;
+  --brand-soft: rgba(217, 119, 6, 0.12);
+
+  --semantic-success: #059669;
+  --semantic-warning: #d97706;
+  --semantic-danger: #dc2626;
+}
+
+.dark {
+  /* Modo Oscuro Ejecutivo (Diseño oficial Figma Epicentro Ferretero) */
+  --bg-canvas: #0b0f17;
+  --bg-surface: #131a26;
+  --bg-elevated: #1a2333;
+  --border-subtle: #1e293b;
+  --border-accent: rgba(245, 158, 11, 0.30);
+
+  --text-main: #f8fafc;
+  --text-muted: #94a3b8;
+
+  --brand-primary: #f59e0b;
+  --brand-hover: #fbbf24;
+  --brand-contrast: #0b0f17;
+  --brand-soft: rgba(245, 158, 11, 0.14);
+
+  --semantic-success: #10b981;
+  --semantic-warning: #f59e0b;
+  --semantic-danger: #ef4444;
+}
+
+/* ==========================================================================
+   REGISTRO DE TOKENS EN TAILWIND V4
+   Permite usar clases como: bg-canvas, bg-surface, text-brand, border-subtle
+   ========================================================================== */
+@theme {
+  --color-canvas: var(--bg-canvas);
+  --color-surface: var(--bg-surface);
+  --color-elevated: var(--bg-elevated);
+  --color-subtle: var(--border-subtle);
+  --color-accent-border: var(--border-accent);
+
+  --color-main: var(--text-main);
+  --color-muted: var(--text-muted);
+
+  --color-brand: var(--brand-primary);
+  --color-brand-hover: var(--brand-hover);
+  --color-brand-contrast: var(--brand-contrast);
+  --color-brand-soft: var(--brand-soft);
+
+  --color-success: var(--semantic-success);
+  --color-warning: var(--semantic-warning);
+  --color-danger: var(--semantic-danger);
+}
+
+/* ==========================================================================
+   ESTILOS BASE Y UTILIDADES ERP
+   ========================================================================== */
+@layer base {
+
+  html,
+  body {
+    background-color: var(--bg-canvas);
+    color: var(--text-main);
+    @apply antialiased transition-colors duration-200;
+  }
+}
+
+/* Alineación perfecta para cifras en COP ($ 50.000.000) */
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Degradado metálico dorado inspirado en el logo Epicentro Ferretero */
+.bg-gold-metallic {
+  background: linear-gradient(135deg, #fbbf24 0%, #f59e0b 50%, #d97706 100%);
+}
