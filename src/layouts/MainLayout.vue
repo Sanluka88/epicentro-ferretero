@@ -1,6 +1,6 @@
 <script setup>
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
-import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
+import { RouterView, useRoute, useRouter } from 'vue-router'
 import {
   BarChart3,
   Landmark,
@@ -20,6 +20,7 @@ import {
 } from 'lucide-vue-next'
 import { useAuthStore } from '@/stores/authStore'
 import { useTheme } from '@/composables/useTheme'
+import NavLinks from '@/components/layout/NavLinks.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -81,17 +82,18 @@ const nombreUsuario = computed(
 )
 
 const rolUsuario = computed(() => authStore.perfil?.rol || 'SIN ROL')
-
 const tituloVista = computed(() => route.meta?.title || 'Panel Principal')
 const subtituloVista = computed(() => route.meta?.subtitle || '')
 
 function actualizarEstadoRed() {
   isOnline.value = navigator.onLine
+  console.log(authStore.perfil);
 }
 
 onMounted(() => {
   window.addEventListener('online', actualizarEstadoRed)
   window.addEventListener('offline', actualizarEstadoRed)
+  
 })
 
 onUnmounted(() => {
@@ -126,49 +128,9 @@ async function handleLogout() {
         </div>
       </div>
 
-      <!-- Indicador de red -->
-      <div class="px-4 pt-4">
-        <div
-          class="flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-medium border"
-          :class="
-            isOnline
-              ? 'bg-success/10 text-success border-success/25'
-              : 'bg-warning/15 text-warning border-warning/30'
-          "
-        >
-          <span
-            class="h-2 w-2 rounded-full shrink-0"
-            :class="isOnline ? 'bg-success' : 'bg-warning animate-pulse'"
-          />
-          <Wifi v-if="isOnline" class="h-3.5 w-3.5 shrink-0" />
-          <WifiOff v-else class="h-3.5 w-3.5 shrink-0" />
-          <span>{{ isOnline ? 'En línea · Sincronizado' : 'Sin conexión · Modo Offline' }}</span>
-        </div>
-      </div>
-
-      <!-- Navegación -->
+      <!-- Navegación Desktop -->
       <nav class="flex-1 px-3 py-4 space-y-1 overflow-y-auto" aria-label="Navegación principal">
-        <RouterLink
-          v-for="item in navItems"
-          :key="item.name"
-          :to="item.to"
-          v-slot="{ isActive }"
-          custom
-        >
-          <a
-            :href="item.to"
-            @click.prevent="router.push(item.to)"
-            class="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition"
-            :class="
-              isActive
-                ? 'bg-brand text-brand-contrast shadow-sm'
-                : 'text-muted hover:bg-elevated hover:text-main'
-            "
-          >
-            <component :is="item.icon" class="h-4 w-4 shrink-0" />
-            <span class="truncate">{{ item.label }}</span>
-          </a>
-        </RouterLink>
+        <NavLinks :items="navItems" variant="sidebar" />
       </nav>
 
       <!-- Usuario y cierre de sesión -->
@@ -179,9 +141,7 @@ async function handleLogout() {
             <User v-else class="h-4 w-4 text-muted" />
           </div>
           <div class="min-w-0 flex-1">
-            <p class="text-sm font-medium text-main truncate">
-              {{ nombreUsuario }}
-            </p>
+            <p class="text-sm font-medium text-main truncate">{{ nombreUsuario }}</p>
             <span
               class="inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-semibold tracking-wide uppercase mt-0.5"
               :class="
@@ -228,28 +188,9 @@ async function handleLogout() {
           </button>
         </div>
 
-        <nav class="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
-          <RouterLink
-            v-for="item in navItems"
-            :key="item.name"
-            :to="item.to"
-            v-slot="{ isActive }"
-            custom
-          >
-            <a
-              :href="item.to"
-              @click.prevent="router.push(item.to)"
-              class="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition"
-              :class="
-                isActive
-                  ? 'bg-brand text-brand-contrast'
-                  : 'text-muted hover:bg-elevated hover:text-main'
-              "
-            >
-              <component :is="item.icon" class="h-4 w-4 shrink-0" />
-              <span>{{ item.label }}</span>
-            </a>
-          </RouterLink>
+        <!-- Navegación Drawer -->
+        <nav class="flex-1 px-3 py-4 space-y-1 overflow-y-auto" aria-label="Navegación lateral móvil">
+          <NavLinks :items="navItems" variant="drawer" />
         </nav>
 
         <div class="p-4 border-t border-subtle space-y-3">
@@ -266,8 +207,9 @@ async function handleLogout() {
 
           <button
             type="button"
+            :disabled="authStore.loading"
             @click="handleLogout"
-            class="w-full flex items-center justify-center gap-2 rounded-xl border border-subtle bg-elevated px-3 py-2 text-xs font-medium text-main hover:border-accent-border hover:text-brand transition cursor-pointer"
+            class="w-full flex items-center justify-center gap-2 rounded-xl border border-subtle bg-elevated px-3 py-2 text-xs font-medium text-main hover:border-accent-border hover:text-brand transition cursor-pointer disabled:opacity-50"
           >
             <LogOut class="h-3.5 w-3.5" />
             <span>Cerrar sesión</span>
@@ -349,28 +291,7 @@ async function handleLogout() {
       class="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-surface border-t border-subtle flex items-center justify-around h-16 px-1 shadow-lg"
       aria-label="Navegación móvil"
     >
-      <RouterLink
-        v-for="item in navItems"
-        :key="item.name"
-        :to="item.to"
-        v-slot="{ isActive }"
-        custom
-      >
-        <a
-          :href="item.to"
-          @click.prevent="router.push(item.to)"
-          class="flex flex-col items-center justify-center gap-1 flex-1 py-1.5 rounded-lg text-[11px] font-medium transition"
-          :class="isActive ? 'text-main' : 'text-muted hover:text-main'"
-        >
-          <span
-            class="p-1.5 rounded-xl transition"
-            :class="isActive ? 'bg-brand text-brand-contrast' : ''"
-          >
-            <component :is="item.icon" class="h-4 w-4" />
-          </span>
-          <span class="truncate max-w-16">{{ item.shortLabel }}</span>
-        </a>
-      </RouterLink>
+      <NavLinks :items="navItems" variant="bottom" />
     </nav>
   </div>
 </template>
