@@ -18,7 +18,7 @@ const props = defineProps({
   maxWidth: {
     type: String,
     default: 'md',
-    validator: (val) => ['sm', 'md', 'lg', 'xl'].includes(val),
+    validator: (val) => ['sm', 'md', 'lg', 'xl', '2xl', '3xl'].includes(val),
   },
   closeOnBackdrop: {
     type: Boolean,
@@ -35,6 +35,8 @@ const MAX_WIDTH_CLASSES = {
   md: 'max-w-md',
   lg: 'max-w-lg',
   xl: 'max-w-xl',
+  '2xl': 'max-w-2xl',
+  '3xl': 'max-w-3xl',
 }
 
 const panelWidthClass = computed(
