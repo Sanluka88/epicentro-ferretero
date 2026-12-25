@@ -18,8 +18,8 @@ export const useAuthStore = defineStore('auth', () => {
     if (!user.value) {
       const {
         data: { session },
-      } = await supabase.auth.getSession()
-      user.value = session?.user ?? null
+      } = await supabase.auth.getSession() // Retorna la sesión actual en LocalStorage y SessionStorage
+      user.value = session?.user ?? null // Si existe la sesión, se guarda el usuario en user.value, si no, se guarda null
     }
 
     if (!user.value) {

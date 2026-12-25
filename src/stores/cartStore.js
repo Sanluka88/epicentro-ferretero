@@ -2,11 +2,18 @@ import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 import { supabase } from '@/services/supabase'
 import { enviarNotificacionTelegram } from '@/services/telegram'
+import {
+  descontarStockCacheLocal,
+  encolarVentaOffline,
+  obtenerVentasPendientes,
+  sincronizarVentasPendientes,
+} from '@/services/dexie'
 import { useAuthStore } from '@/stores/authStore'
 import { useInventoryStore } from '@/stores/inventoryStore'
 import { formatearCOP, formatearFecha } from '@/utils/formatters'
 
 export const DOCUMENTO_CONSUMIDOR_FINAL = '222222222222'
+let listenerOnlineRegistrado = false
 
 export function calcularPrecioPiso(costoCompra, margenMinimo) {
   const costo = Number(costoCompra) || 0
@@ -19,6 +26,8 @@ export const useCartStore = defineStore('cart', () => {
   const clienteSeleccionado = ref(null)
   const clientes = ref([])
   const ventasHistorial = ref([])
+  const ventasPendientesOffline = ref([])
+  const sincronizandoOffline = ref(false)
   const loading = ref(false)
   const error = ref(null)
 
@@ -321,6 +330,53 @@ export const useCartStore = defineStore('cart', () => {
     return lineas.join('\n')
   }
 
+  async function cargarColaOffline() {
+    try {
+      ventasPendientesOffline.value = await obtenerVentasPendientes()
+      return ventasPendientesOffline.value
+    } catch (err) {
+      console.warn('[CartStore] No se pudo leer la cola offline de IndexedDB:', err)
+      return []
+    }
+  }
+
+  async function sincronizarColaOffline() {
+    if (sincronizandoOffline.value) {
+      return { sincronizadas: 0, fallidas: 0, errores: [] }
+    }
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      return { sincronizadas: 0, fallidas: 0, errores: [] }
+    }
+
+    sincronizandoOffline.value = true
+    try {
+      const resultado = await sincronizarVentasPendientes()
+      await cargarColaOffline()
+
+      if (resultado.sincronizadas > 0) {
+        const inventoryStore = useInventoryStore()
+        try {
+          await inventoryStore.cargarProductos()
+        } catch (invErr) {
+          console.warn('[CartStore] Sincronizado, pero falló recarga de inventario:', invErr)
+        }
+      }
+
+      return resultado
+    } finally {
+      sincronizandoOffline.value = false
+    }
+  }
+
+  if (typeof window !== 'undefined' && !listenerOnlineRegistrado) {
+    listenerOnlineRegistrado = true
+    window.addEventListener('online', () => {
+      sincronizarColaOffline().catch((err) => {
+        console.warn('[CartStore] Error en sincronización automática al volver online:', err)
+      })
+    })
+  }
+
   async function procesarVenta({ metodo_pago, cuenta_destino_id }) {
     if (items.value.length === 0) {
       throw new Error('Agrega al menos un producto al carrito antes de cobrar.')
@@ -337,13 +393,114 @@ export const useCartStore = defineStore('cart', () => {
         precio_final: Number(i.precio_final),
       }))
 
-      const { data: ventaId, error: rpcError } = await supabase.rpc('rpc_registrar_venta', {
+      const payloadRpc = {
         p_cliente_id: clienteSeleccionado.value?.id || null,
         p_cuenta_destino: metodo_pago === 'CREDITO_FIADO' ? null : cuenta_destino_id,
         p_metodo_pago: metodo_pago,
         p_items: payloadItems,
         p_usuario_id: authStore.user?.id ?? null,
-      })
+      }
+
+      // Modo Offline-First: encolar en IndexedDB sin bloquear al cajero
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        const subtotalSnap = Number(subtotalBruto.value.toFixed(2))
+        const ivaSnap = Number(totalIvaEstimado.value.toFixed(2))
+        const totalSnap = Number(totalAPagar.value.toFixed(2))
+        const gananciaSnap = Number(gananciaNetaEstimada.value.toFixed(2))
+        const cedidoSnap = Number(dineroCedidoTotal.value.toFixed(2))
+        const itemsSnap = items.value.map((i) => ({ ...i }))
+        const clienteSnap = clienteSeleccionado.value
+          ? { ...clienteSeleccionado.value }
+          : {
+              nombre_completo: 'CONSUMIDOR FINAL',
+              numero_documento: DOCUMENTO_CONSUMIDOR_FINAL,
+              telefono: null,
+            }
+
+        const registroOffline = await encolarVentaOffline(payloadRpc, {
+          total_estimado: totalSnap,
+          cliente_nombre: clienteSnap.nombre_completo,
+          metodo_pago,
+          cantidad_items: itemsSnap.length,
+          usuario_nombre: authStore.perfil?.nombre || 'Mostrador',
+          items_detalle: itemsSnap.map((i) => ({
+            nombre: i.nombre,
+            cantidad: i.cantidad,
+            unidad_medida: i.unidad_medida,
+            precio_final: i.precio_final,
+          })),
+        })
+
+        // Descuento visual inmediato en caché local (IndexedDB) y en estado en memoria
+        try {
+          await descontarStockCacheLocal(payloadItems)
+        } catch (cacheErr) {
+          console.warn('[CartStore] No se pudo actualizar stock en caché local:', cacheErr)
+        }
+
+        for (const vendido of payloadItems) {
+          const prod = inventoryStore.productos.find((p) => p.id === vendido.producto_id)
+          if (prod) {
+            prod.stock_actual = Math.max(
+              0,
+              Number(((Number(prod.stock_actual) || 0) - vendido.cantidad).toFixed(3))
+            )
+          }
+        }
+
+        await cargarColaOffline()
+
+        const ticketOffline = {
+          id: registroOffline.uuid_local,
+          uuid_local: registroOffline.uuid_local,
+          es_offline: true,
+          numero_ticket: 'OFFLINE (Pendiente de sincronización)',
+          cliente_id: payloadRpc.p_cliente_id,
+          usuario_id: payloadRpc.p_usuario_id,
+          cuenta_destino_id: payloadRpc.p_cuenta_destino,
+          metodo_pago,
+          subtotal: subtotalSnap,
+          total_iva: ivaSnap,
+          total_venta: totalSnap,
+          ganancia_real_total: gananciaSnap,
+          dinero_cedido_negociacion: cedidoSnap,
+          exportado_siigo: false,
+          fecha_venta: registroOffline.fecha_creacion,
+          clientes: {
+            nombre_completo: clienteSnap.nombre_completo,
+            numero_documento: clienteSnap.numero_documento,
+            telefono: clienteSnap.telefono ?? null,
+          },
+          cuentas_bancarias: null,
+          perfiles_usuarios: {
+            nombre: authStore.perfil?.nombre || 'Mostrador',
+          },
+          detalle_ventas: itemsSnap.map((i) => ({
+            id: `${registroOffline.uuid_local}-${i.producto_id}`,
+            cantidad: i.cantidad,
+            costo_historico: i.costo_compra,
+            precio_base_catalogo: i.precio_base,
+            precio_final_negociado: i.precio_final,
+            margen_obtenido_porcentaje:
+              i.costo_compra > 0 ? ((i.precio_final - i.costo_compra) / i.costo_compra) * 100 : 0,
+            perdida_vs_precio_base: Math.max(i.precio_base - i.precio_final, 0) * i.cantidad,
+            productos: {
+              nombre: i.nombre,
+              sku: i.sku,
+              unidad_medida: i.unidad_medida,
+              porcentaje_iva: i.porcentaje_iva,
+            },
+          })),
+        }
+
+        vaciarCarrito()
+        return ticketOffline
+      }
+
+      const { data: ventaId, error: rpcError } = await supabase.rpc(
+        'rpc_registrar_venta',
+        payloadRpc
+      )
 
       if (rpcError) {
         throw rpcError
@@ -539,6 +696,8 @@ export const useCartStore = defineStore('cart', () => {
     clienteSeleccionado,
     clientes,
     ventasHistorial,
+    ventasPendientesOffline,
+    sincronizandoOffline,
     loading,
     error,
     subtotalBruto,
@@ -558,6 +717,8 @@ export const useCartStore = defineStore('cart', () => {
     verificarPinAdmin,
     obtenerDeudaCliente,
     procesarVenta,
+    cargarColaOffline,
+    sincronizarColaOffline,
     cargarHistorialYCartera,
     registrarAbono,
     anularVenta,

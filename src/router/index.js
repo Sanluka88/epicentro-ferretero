@@ -10,18 +10,28 @@ const routes = [
     component: () => import('@/views/LoginView.vue'),
     meta: {
       requiresAuth: false,
-      guestOnly: true,
+      guestOnly: true, // Indica que esta ruta solo puede ser accedida por usuarios no autenticados
       title: 'Iniciar Sesión',
     },
   },
   {
     path: '/',
     component: MainLayout,
-    redirect: '/pos',
     meta: {
       requiresAuth: true,
     },
     children: [
+      {
+        path: '',
+        name: 'dashboard',
+        component: () => import('@/views/DashboardView.vue'),
+        meta: {
+          requiresAuth: true,
+          onlyAdmin: true,
+          title: 'Inicio',
+          subtitle: 'Resumen gerencial, liquidez y rendimiento',
+        },
+      },
       {
         path: 'pos',
         name: 'pos',
@@ -79,7 +89,7 @@ const routes = [
   },
   {
     path: '/:pathMatch(.*)*',
-    redirect: '/pos',
+    redirect: '/',
   },
 ]
 
@@ -118,12 +128,12 @@ router.beforeEach(async (to) => {
   if (requiereAuth && !haySesion) {
     return {
       name: 'login',
-      query: to.fullPath !== '/pos' ? { redirect: to.fullPath } : undefined,
+      query: to.fullPath !== '/pos' ? { redirect: to.fullPath } : undefined, // Si el usuario intenta acceder a una ruta protegida y no está autenticado, se redirige al login, si intenta acceder a /pos, se redirige a /pos
     }
   }
 
   if (soloInvitados && haySesion) {
-    return { name: 'pos' }
+    return authStore.perfil?.rol === 'ADMIN' ? { name: 'dashboard' } : { name: 'pos' }
   }
 
   if (soloAdmin && authStore.perfil?.rol !== 'ADMIN') {

@@ -75,7 +75,8 @@ async function handleSubmit() {
 
   try {
     await authStore.iniciarSesion(emailLimpio, password.value)
-    const destino = typeof route.query.redirect === 'string' ? route.query.redirect : '/pos'
+    const destinoPorDefecto = authStore.esAdmin ? '/' : '/pos'
+    const destino = typeof route.query.redirect === 'string' ? route.query.redirect : destinoPorDefecto
     await router.push(destino)
   } catch (error) {
     errorMensaje.value = mapearErrorAuth(error)

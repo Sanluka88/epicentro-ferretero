@@ -13,12 +13,12 @@ import {
   Wallet,
   X,
 } from 'lucide-vue-next'
-import ProductFormModal from '@/components/inventory/ProductFormModal.vue'
+import ProductFormModal, { UNIDADES_OPCIONES } from '@/components/inventory/ProductFormModal.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import KpiCard from '@/components/ui/KpiCard.vue'
 import StatusBadge from '@/components/ui/StatusBadge.vue'
 import { useAuthStore } from '@/stores/authStore'
-import { UNIDADES_MEDIDA, useInventoryStore } from '@/stores/inventoryStore'
+import { useInventoryStore } from '@/stores/inventoryStore'
 import { formatearCOP, formatearCantidad, formatearPorcentaje } from '@/utils/formatters'
 
 const authStore = useAuthStore()
@@ -40,6 +40,14 @@ let feedbackTimer = null
 const baseProductosVisibles = computed(() =>
   authStore.esAdmin ? inventoryStore.productos : inventoryStore.productosActivos
 )
+
+const unidadesFiltro = computed(() => {
+  const predefinidas = UNIDADES_OPCIONES.map((unidad) => unidad.value)
+  const existentes = baseProductosVisibles.value
+    .map((producto) => producto.unidad_medida)
+    .filter(Boolean)
+  return Array.from(new Set([...predefinidas, ...existentes]))
+})
 
 const productosFiltrados = computed(() => {
   const termino = busqueda.value.trim().toLowerCase()
@@ -350,7 +358,7 @@ onUnmounted(() => {
               >
                 <option value="TODAS">Todas las unidades</option>
                 <option
-                  v-for="unidad in UNIDADES_MEDIDA"
+                  v-for="unidad in unidadesFiltro"
                   :key="unidad"
                   :value="unidad"
                 >

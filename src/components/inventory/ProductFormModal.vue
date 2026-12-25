@@ -1,3 +1,18 @@
+<script>
+// Fuente única de verdad para las unidades de medida permitidas (sin CHECK en BD).
+// Agrega aquí nuevas unidades en formato { value, label }.
+export const UNIDADES_OPCIONES = [
+  { value: 'UNIDAD', label: 'UNIDAD — Unidad' },
+  { value: 'BULTO', label: 'BULTO — Bulto' },
+  { value: 'KG', label: 'KG — Kilogramo' },
+  { value: 'LT', label: 'LT — Litro' },
+  { value: 'ML', label: 'ML — Mililitro' },
+  { value: 'M', label: 'M — Metro lineal' },
+  { value: 'M2', label: 'M2 — Metro cuadrado (m²)' },
+  { value: 'M3', label: 'M3 — Metro cúbico (m³)' },
+]
+</script>
+
 <script setup>
 import { computed, onUnmounted, reactive, ref, useId, watch } from 'vue'
 import {
@@ -33,16 +48,12 @@ const inventoryStore = useInventoryStore()
 const formId = useId()
 const fileInputRef = ref(null)
 
-const UNIDADES_OPCIONES = [
-  { value: 'UNIDAD', label: 'UNIDAD — Unidad' },
-  { value: 'BULTO', label: 'BULTO — Bulto' },
-  { value: 'KG', label: 'KG — Kilogramo' },
-  { value: 'LT', label: 'LT — Litro' },
-  { value: 'ML', label: 'ML — Mililitro' },
-  { value: 'M', label: 'M — Metro lineal' },
-  { value: 'M2', label: 'M2 — Metro cuadrado (m²)' },
-  { value: 'M3', label: 'M3 — Metro cúbico (m³)' },
-]
+const UNIDADES_PERMITIDAS = new Set(UNIDADES_OPCIONES.map((unidad) => unidad.value))
+const UNIDAD_POR_DEFECTO = UNIDADES_OPCIONES[0]?.value ?? ''
+
+function esUnidadPermitida(valor) {
+  return typeof valor === 'string' && UNIDADES_PERMITIDAS.has(valor)
+}
 
 const OPCIONES_IVA = [
   { value: 0, label: '0% (Exento / Excluido)' },
@@ -55,7 +66,7 @@ const form = reactive({
   codigo_siigo: '',
   nombre: '',
   descripcion: '',
-  unidad_medida: 'UNIDAD',
+  unidad_medida: UNIDAD_POR_DEFECTO,
   stock_actual: 0,
   stock_minimo: 5,
   costo_compra_actual: 0,
@@ -71,6 +82,7 @@ const previewObjectUrl = ref('')
 const errorImagenLocal = ref(false)
 const submitting = ref(false)
 const errorMensaje = ref('')
+const unidadOriginalNoPermitida = ref('')
 
 const esEdicion = computed(() => Boolean(props.producto?.id))
 
@@ -124,6 +136,7 @@ function limpiarPreviewArchivo() {
 function cargarDesdeProps() {
   errorMensaje.value = ''
   errorImagenLocal.value = false
+  unidadOriginalNoPermitida.value = ''
   limpiarPreviewArchivo()
 
   if (props.producto) {
@@ -131,7 +144,13 @@ function cargarDesdeProps() {
     form.codigo_siigo = props.producto.codigo_siigo ?? ''
     form.nombre = props.producto.nombre ?? ''
     form.descripcion = props.producto.descripcion ?? ''
-    form.unidad_medida = props.producto.unidad_medida || 'UNIDAD'
+    const unidadProducto = props.producto.unidad_medida ?? ''
+    if (esUnidadPermitida(unidadProducto)) {
+      form.unidad_medida = unidadProducto
+    } else {
+      form.unidad_medida = ''
+      unidadOriginalNoPermitida.value = unidadProducto
+    }
     form.stock_actual = Number(props.producto.stock_actual ?? 0)
     form.stock_minimo = Number(props.producto.stock_minimo ?? 5)
     form.costo_compra_actual = Number(props.producto.costo_compra_actual ?? 0)
@@ -145,7 +164,7 @@ function cargarDesdeProps() {
     form.codigo_siigo = ''
     form.nombre = ''
     form.descripcion = ''
-    form.unidad_medida = 'UNIDAD'
+    form.unidad_medida = UNIDAD_POR_DEFECTO
     form.stock_actual = 0
     form.stock_minimo = 5
     form.costo_compra_actual = 0
@@ -227,8 +246,8 @@ async function handleSubmit() {
     return
   }
 
-  if (!form.unidad_medida) {
-    errorMensaje.value = 'Selecciona una unidad de medida válida.'
+  if (!esUnidadPermitida(form.unidad_medida)) {
+    errorMensaje.value = 'Selecciona una unidad de medida válida de la lista predefinida.'
     return
   }
 
@@ -408,9 +427,18 @@ async function handleSubmit() {
               <select
                 id="prod-unidad"
                 v-model="form.unidad_medida"
+                required
                 :disabled="submitting"
-                class="block w-full rounded-xl border border-subtle bg-elevated px-3.5 py-2.5 text-sm text-main transition focus:bg-surface focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
+                :class="[
+                  'block w-full rounded-xl border bg-elevated px-3.5 py-2.5 text-sm text-main transition focus:bg-surface focus:outline-none focus:ring-2',
+                  unidadOriginalNoPermitida && !esUnidadPermitida(form.unidad_medida)
+                    ? 'border-danger focus:border-danger focus:ring-danger/25'
+                    : 'border-subtle focus:border-brand focus:ring-brand/20',
+                ]"
               >
+                <option value="" disabled>
+                  Selecciona una unidad...
+                </option>
                 <option
                   v-for="unidad in UNIDADES_OPCIONES"
                   :key="unidad.value"
@@ -419,6 +447,12 @@ async function handleSubmit() {
                   {{ unidad.label }}
                 </option>
               </select>
+              <p
+                v-if="unidadOriginalNoPermitida && !esUnidadPermitida(form.unidad_medida)"
+                class="mt-1 text-xs text-danger"
+              >
+                La unidad registrada («{{ unidadOriginalNoPermitida }}») no está en las opciones predefinidas. Selecciona una de la lista.
+              </p>
             </div>
 
             <div class="sm:col-span-2">
@@ -446,7 +480,7 @@ async function handleSubmit() {
             <span>Existencias (Soporta hasta 3 decimales)</span>
           </div>
           <span class="text-[11px] font-medium text-muted">
-            Unidad: <strong class="text-main">{{ form.unidad_medida }}</strong>
+            Unidad: <strong class="text-main">{{ form.unidad_medida || 'Sin seleccionar' }}</strong>
           </span>
         </div>
 

@@ -4,6 +4,7 @@ import { RouterView, useRoute, useRouter } from 'vue-router'
 import {
   BarChart3,
   Landmark,
+  LayoutDashboard,
   LogOut,
   Menu,
   Moon,
@@ -19,18 +20,29 @@ import {
   X,
 } from 'lucide-vue-next'
 import { useAuthStore } from '@/stores/authStore'
+import { useCartStore } from '@/stores/cartStore'
 import { useTheme } from '@/composables/useTheme'
 import NavLinks from '@/components/layout/NavLinks.vue'
 
 const route = useRoute()
 const router = useRouter()
 const authStore = useAuthStore()
+const cartStore = useCartStore()
 const { isDark, toggleTheme } = useTheme()
 
 const drawerAbierto = ref(false)
 const isOnline = ref(typeof navigator !== 'undefined' ? navigator.onLine : true)
 
 const menuItems = [
+  {
+    name: 'dashboard',
+    to: '/',
+    label: 'Inicio',
+    shortLabel: 'Inicio',
+    icon: LayoutDashboard,
+    onlyAdmin: true,
+    exact: true,
+  },
   {
     name: 'pos',
     to: '/pos',
@@ -87,13 +99,15 @@ const subtituloVista = computed(() => route.meta?.subtitle || '')
 
 function actualizarEstadoRed() {
   isOnline.value = navigator.onLine
-  console.log(authStore.perfil);
+  if (isOnline.value) {
+    cartStore.sincronizarColaOffline()
+  }
 }
 
 onMounted(() => {
   window.addEventListener('online', actualizarEstadoRed)
   window.addEventListener('offline', actualizarEstadoRed)
-  
+  cartStore.cargarColaOffline()
 })
 
 onUnmounted(() => {

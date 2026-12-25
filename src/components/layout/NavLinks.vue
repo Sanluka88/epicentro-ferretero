@@ -21,13 +21,13 @@ defineProps({
       v-for="item in items"
       :key="item.name"
       :to="item.to"
-      v-slot="{ isActive }"
+      v-slot="{ isActive, isExactActive }"
       class="flex flex-col items-center justify-center gap-1 flex-1 py-1.5 rounded-lg text-[11px] font-medium transition"
-      :class="isActive ? 'text-main' : 'text-muted hover:text-main'"
+      :class="(item.exact ? isExactActive : isActive) ? 'text-main' : 'text-muted hover:text-main'"
     >
       <span
         class="p-1.5 rounded-xl transition"
-        :class="isActive ? 'bg-brand text-brand-contrast' : ''"
+        :class="(item.exact ? isExactActive : isActive) ? 'bg-brand text-brand-contrast' : ''"
       >
         <component :is="item.icon" class="h-4 w-4" />
       </span>
@@ -41,10 +41,10 @@ defineProps({
       v-for="item in items"
       :key="item.name"
       :to="item.to"
-      v-slot="{ isActive }"
+      v-slot="{ isActive, isExactActive }"
       class="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition"
       :class="
-        isActive
+        (item.exact ? isExactActive : isActive)
           ? 'bg-brand text-brand-contrast shadow-sm'
           : 'text-muted hover:bg-elevated hover:text-main'
       "

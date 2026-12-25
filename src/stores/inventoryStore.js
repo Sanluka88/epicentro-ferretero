@@ -1,6 +1,7 @@
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 import { supabase } from '@/services/supabase'
+import { actualizarCacheCatalogo, obtenerCacheCatalogo } from '@/services/dexie'
 
 const PRODUCTOS_BUCKET = 'productos-fotos'
 
@@ -57,6 +58,12 @@ export const useInventoryStore = defineStore('inventory', () => {
   async function cargarProductos() {
     iniciarSolicitud()
     try {
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        const cacheLocal = await obtenerCacheCatalogo()
+        productos.value = cacheLocal
+        return productos.value
+      }
+
       const { data, error: sbError } = await supabase
         .from('productos')
         .select(COLUMNAS_PRODUCTOS)
@@ -67,8 +74,18 @@ export const useInventoryStore = defineStore('inventory', () => {
       }
 
       productos.value = data ?? []
+
+      actualizarCacheCatalogo(productos.value).catch((cacheErr) => {
+        console.warn('[InventoryStore] No se pudo actualizar el caché offline de productos:', cacheErr)
+      })
+
       return productos.value
     } catch (err) {
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        const cacheLocal = await obtenerCacheCatalogo()
+        productos.value = cacheLocal
+        return productos.value
+      }
       error.value = err?.message || 'No se pudo cargar el catálogo de productos.'
       throw err
     } finally {
